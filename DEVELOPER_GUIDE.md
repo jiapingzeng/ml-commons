@@ -136,6 +136,7 @@ This package uses the [Gradle](https://docs.gradle.org/current/userguide/usergui
 6. `./gradlew integTest -Dtests.method="<method name>"` run specific integ test method, for example `./gradlew integTest -Dtests.method="testTrainAndPredictKmeans"`
 7. `./gradlew integTest -Dtests.rest.cluster=localhost:9200 -Dtests.cluster=localhost:9200 -Dtests.clustername="docker-cluster" -Dhttps=true -Duser=admin -Dpassword=admin` launches integration tests against a local cluster and run tests with security. Detail steps: (1)download OpenSearch tarball to local and install by running `opensearch-tar-install.sh`; (2)build ML plugin zip with your change and install ML plugin zip; (3)restart local test cluster; (4) run this gradle command to test.
 8. `./gradlew spotlessApply` formats code. And/or import formatting rules in `.eclipseformat.xml` with IDE.
+9. `./gradlew :qa:restart-upgrade:testAgainstNewCluster` and `./gradlew :qa:rolling-upgrade:testRollingUpgrade` run the backwards compatibility tests: they start a 3-node cluster on a released version, then upgrade it to the current build (all nodes at once, or one node at a time). Pass `-Dtests.bwc.version=<x.y.z>` to start from another release, for example `-Dtests.bwc.version=2.19.9`. `./gradlew :qa:bwcTestSuite` runs both.
 
 When launching a cluster using one of the above commands logs are placed in `/build/cluster/run node0/opensearch-<version>/logs`. Though the logs are tied to the console, in practices it's best to check the actual log file.
 

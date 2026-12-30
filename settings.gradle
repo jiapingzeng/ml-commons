@@ -30,3 +30,6 @@ include 'memory'
 project(":memory").name = rootProject.name + "-memory"
 include 'grpc'
 project(":grpc").name = rootProject.name + "-grpc"
+include 'qa'
+include 'qa:restart-upgrade'
+include 'qa:rolling-upgrade'

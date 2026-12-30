@@ -1,0 +1,46 @@
+/*
+ * Copyright OpenSearch Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import org.opensearch.gradle.testclusters.StandaloneRestIntegTestTask
+
+apply from: "$rootDir/qa/build.gradle"
+
+String baseName = "mlCommonsBwcCluster-rolling"
+configureUpgradeCluster(baseName)
+
+// Creates resources on a cluster running the old version.
+task testAgainstOldCluster(type: StandaloneRestIntegTestTask) {
+    configureUpgradeTask(delegate, baseName, 'old_cluster')
+}
+
+// Upgrades one node: 2 old nodes and 1 upgraded node.
+task testAgainstOneThirdUpgradedCluster(type: StandaloneRestIntegTestTask) {
+    dependsOn "testAgainstOldCluster"
+    dependsOn ":opensearch-ml-plugin:bundlePlugin"
+    configureUpgradeTask(delegate, baseName, 'mixed_cluster')
+    systemProperty 'tests.rest.first_round', 'true'
+    doFirst {
+        testClusters."${baseName}".upgradeNodeAndPluginToNextVersion(currentPluginFiles)
+    }
+}
+
+// Upgrades a second node: 1 old node and 2 upgraded nodes.
+task testAgainstTwoThirdsUpgradedCluster(type: StandaloneRestIntegTestTask) {
+    dependsOn "testAgainstOneThirdUpgradedCluster"
+    configureUpgradeTask(delegate, baseName, 'mixed_cluster')
+    systemProperty 'tests.rest.first_round', 'false'
+    doFirst {
+        testClusters."${baseName}".upgradeNodeAndPluginToNextVersion(currentPluginFiles)
+    }
+}
+
+// Upgrades the last node: fully upgraded cluster.
+task testRollingUpgrade(type: StandaloneRestIntegTestTask) {
+    dependsOn "testAgainstTwoThirdsUpgradedCluster"
+    configureUpgradeTask(delegate, baseName, 'upgraded_cluster')
+    doFirst {
+        testClusters."${baseName}".upgradeNodeAndPluginToNextVersion(currentPluginFiles)
+    }
+}

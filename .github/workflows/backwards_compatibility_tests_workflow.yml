@@ -1,0 +1,88 @@
+name: Backwards Compatibility Tests ML Commons
+on:
+  push:
+    branches:
+      - 'main'
+      - '[0-9]+.[0-9]+'
+      - '[0-9]+.x'
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  Get-CI-Image-Tag:
+    uses: opensearch-project/opensearch-build/.github/workflows/get-ci-image-tag.yml@main
+    with:
+      product: opensearch
+
+  Restart-Upgrade-BWCTests-MLCommons:
+    needs: Get-CI-Image-Tag
+    if: github.repository == 'opensearch-project/ml-commons'
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [21]
+        bwc_version: ["2.19.9", "3.10.1"]
+    name: ML Commons Restart-Upgrade BWC Tests from ${{ matrix.bwc_version }}
+    runs-on: ubuntu-latest
+    container:
+      # same image the opensearch-build team uses to build the OpenSearch distribution
+      image: ${{ needs.Get-CI-Image-Tag.outputs.ci-image-version-linux }}
+      options: ${{ needs.Get-CI-Image-Tag.outputs.ci-image-start-options }}
+    steps:
+      - name: Run start commands
+        run: ${{ needs.Get-CI-Image-Tag.outputs.ci-image-start-command }}
+
+      - name: Checkout MLCommons
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Setup Java ${{ matrix.java }}
+        uses: actions/setup-java@b6e674f4b717d7b0ae3baee0fbe79f498905dfde # v1
+        with:
+          java-version: ${{ matrix.java }}
+
+      - name: Run Restart-Upgrade BWC Tests from ${{ matrix.bwc_version }}
+        run: |
+          chown -R 1000:1000 `pwd`
+          su `id -un 1000` -c "./gradlew :qa:restart-upgrade:testAgainstNewCluster -Dtests.bwc.version=${{ matrix.bwc_version }} -x spotlessJava"
+
+  Rolling-Upgrade-BWCTests-MLCommons:
+    needs: Get-CI-Image-Tag
+    if: github.repository == 'opensearch-project/ml-commons'
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [21]
+        bwc_version: ["2.19.9", "3.10.1"]
+    name: ML Commons Rolling-Upgrade BWC Tests from ${{ matrix.bwc_version }}
+    runs-on: ubuntu-latest
+    container:
+      # same image the opensearch-build team uses to build the OpenSearch distribution
+      image: ${{ needs.Get-CI-Image-Tag.outputs.ci-image-version-linux }}
+      options: ${{ needs.Get-CI-Image-Tag.outputs.ci-image-start-options }}
+    steps:
+      - name: Run start commands
+        run: ${{ needs.Get-CI-Image-Tag.outputs.ci-image-start-command }}
+
+      - name: Checkout MLCommons
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Setup Java ${{ matrix.java }}
+        uses: actions/setup-java@b6e674f4b717d7b0ae3baee0fbe79f498905dfde # v1
+        with:
+          java-version: ${{ matrix.java }}
+
+      - name: Run Rolling-Upgrade BWC Tests from ${{ matrix.bwc_version }}
+        run: |
+          chown -R 1000:1000 `pwd`
+          su `id -un 1000` -c "./gradlew :qa:rolling-upgrade:testRollingUpgrade -Dtests.bwc.version=${{ matrix.bwc_version }} -x spotlessJava"

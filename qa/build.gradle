@@ -1,0 +1,125 @@
+/*
+ * Copyright OpenSearch Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import java.util.concurrent.Callable
+
+apply plugin: 'opensearch.testclusters'
+apply plugin: 'opensearch.build'
+apply plugin: 'opensearch.rest-test'
+apply plugin: 'opensearch.java-agent'
+
+evaluationDependsOn(':opensearch-ml-plugin')
+
+// Upgrade suites run only through the tasks in the subprojects.
+build.enabled = false
+integTest.enabled = false
+test.enabled = false
+assemble.enabled = false
+dependenciesInfo.enabled = false
+testingConventions.enabled = false
+thirdPartyAudit.enabled = false
+loggerUsageCheck.enabled = false
+// Test-only projects are never published.
+tasks.matching { it.name == 'validateNebulaPom' }.configureEach { enabled = false }
+
+java {
+    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_21
+}
+
+ext {
+    licenseFile = rootProject.file('LICENSE')
+    noticeFile = rootProject.file('NOTICE.txt')
+    // Released version the old cluster starts on. Override with -Dtests.bwc.version=<x.y.z>.
+    ml_bwc_version = System.getProperty("tests.bwc.version", "3.10.1")
+    ml_bwc_plugin_version = ml_bwc_version + ".0"
+}
+
+configurations {
+    bwcPlugins
+    currentPlugins
+}
+
+dependencies {
+    testImplementation "org.opensearch.test:framework:${opensearch_version}"
+    testImplementation "org.apache.logging.log4j:log4j-core:${versions.log4j}"
+
+    bwcPlugins "org.opensearch.plugin:opensearch-job-scheduler:${ml_bwc_plugin_version}@zip"
+    bwcPlugins "org.opensearch.plugin:opensearch-ml-plugin:${ml_bwc_plugin_version}@zip"
+    currentPlugins "org.opensearch.plugin:opensearch-job-scheduler:${opensearch_build}@zip"
+}
+
+// Shared base test case for both upgrade suites lives in :qa test fixtures.
+if (project.path == ':qa') {
+    apply plugin: 'java-test-fixtures'
+    dependencies {
+        testFixturesImplementation "org.opensearch.test:framework:${opensearch_version}"
+    }
+} else {
+    dependencies {
+        testImplementation(testFixtures(project(':qa')))
+    }
+}
+
+ext.pluginZip = { Configuration configuration, String name ->
+    return provider(new Callable<RegularFile>() {
+        @Override
+        RegularFile call() throws Exception {
+            return new RegularFile() {
+                @Override
+                File getAsFile() {
+                    return configuration.asFileTree.matching { include "**/${name}-*.zip" }.getSingleFile()
+                }
+            }
+        }
+    })
+}
+
+// Plugins installed on the old cluster, in install order.
+ext.bwcPluginFiles = [
+    pluginZip(configurations.bwcPlugins, 'opensearch-job-scheduler'),
+    pluginZip(configurations.bwcPlugins, 'opensearch-ml-plugin')
+]
+
+// Plugins each node is upgraded to: job-scheduler snapshot and the ml-commons build under test.
+ext.currentPluginFiles = [
+    pluginZip(configurations.currentPlugins, 'opensearch-job-scheduler'),
+    project(':opensearch-ml-plugin').tasks.named('bundlePlugin').flatMap { it.archiveFile }
+]
+
+ext.configureUpgradeTask = { Task task, String clusterName, String bwcsuiteCluster ->
+    task.with {
+        useCluster testClusters."${clusterName}"
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        systemProperty 'tests.rest.bwcsuite_cluster', bwcsuiteCluster
+        systemProperty 'tests.plugin_bwc_version', ml_bwc_version
+        systemProperty 'tests.security.manager', 'false'
+        nonInputProperties.systemProperty('tests.rest.cluster', "${-> testClusters."${clusterName}".allHttpSocketURI.join(",")}")
+        nonInputProperties.systemProperty('tests.clustername', "${-> testClusters."${clusterName}".getName()}")
+        testLogging.showStandardStreams = true
+    }
+}
+
+ext.configureUpgradeCluster = { String clusterName ->
+    testClusters {
+        "${clusterName}" {
+            testDistribution = "ARCHIVE"
+            versions = [ml_bwc_version, opensearch_version]
+            numberOfNodes = 3
+            jvmArgs("-Xms1g", "-Xmx2g")
+            bwcPluginFiles.each { plugin(it) }
+            setting 'path.repo', "${buildDir}/cluster/shared/repo/${clusterName}"
+            setting 'http.content_type.required', 'true'
+        }
+    }
+}
+
+if (project.path == ':qa') {
+    task bwcTestSuite {
+        dependsOn ":qa:restart-upgrade:testAgainstNewCluster"
+        dependsOn ":qa:rolling-upgrade:testRollingUpgrade"
+    }
+}

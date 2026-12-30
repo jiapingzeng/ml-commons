@@ -21,8 +21,8 @@ public class RemoteModelUpgradeIT extends MLCommonsUpgradeTestCase {
         switch (getClusterType()) {
             case OLD:
                 allowLoopbackConnectors();
-                try (EchoEndpoint endpoint = EchoEndpoint.start(0)) {
-                    String connectorId = createEchoConnector(CONNECTOR_NAME, endpoint.port());
+                try (EchoEndpoint endpoint = EchoEndpoint.start(getEchoPort())) {
+                    String connectorId = createEchoConnector(CONNECTOR_NAME, getEchoPort());
                     String modelId = registerRemoteModel(MODEL_NAME, connectorId);
                     deployModel(modelId);
                     assertEchoPredict(modelId, "old");
@@ -31,7 +31,7 @@ public class RemoteModelUpgradeIT extends MLCommonsUpgradeTestCase {
             case UPGRADED:
                 String modelId = findModelIdByName(MODEL_NAME);
                 String connectorId = (String) getModel(modelId).get("connector_id");
-                try (EchoEndpoint endpoint = EchoEndpoint.start(getEchoConnectorPort(connectorId))) {
+                try (EchoEndpoint endpoint = EchoEndpoint.start(getEchoPort())) {
                     assertEchoPredict(modelId, "upgraded");
                 } finally {
                     deleteRemoteModelAndConnector(modelId, connectorId);

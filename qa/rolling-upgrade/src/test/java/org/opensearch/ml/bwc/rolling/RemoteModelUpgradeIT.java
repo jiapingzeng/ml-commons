@@ -20,8 +20,8 @@ public class RemoteModelUpgradeIT extends MLCommonsUpgradeTestCase {
     public void testRemoteModel_E2EFlow() throws Exception {
         if (getClusterType() == ClusterType.OLD) {
             allowLoopbackConnectors();
-            try (EchoEndpoint endpoint = EchoEndpoint.start(0)) {
-                String connectorId = createEchoConnector(CONNECTOR_NAME, endpoint.port());
+            try (EchoEndpoint endpoint = EchoEndpoint.start(getEchoPort())) {
+                String connectorId = createEchoConnector(CONNECTOR_NAME, getEchoPort());
                 String modelId = registerRemoteModel(MODEL_NAME, connectorId);
                 deployModel(modelId);
                 assertEchoPredict(modelId, "old");
@@ -31,7 +31,7 @@ public class RemoteModelUpgradeIT extends MLCommonsUpgradeTestCase {
 
         String modelId = findModelIdByName(MODEL_NAME);
         String connectorId = (String) getModel(modelId).get("connector_id");
-        try (EchoEndpoint endpoint = EchoEndpoint.start(getEchoConnectorPort(connectorId))) {
+        try (EchoEndpoint endpoint = EchoEndpoint.start(getEchoPort())) {
             switch (getClusterType()) {
                 case MIXED:
                     assertEchoPredict(modelId, isFirstMixedRound() ? "mixed-first" : "mixed-second");

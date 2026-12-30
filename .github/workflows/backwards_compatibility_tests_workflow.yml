@@ -7,6 +7,8 @@ on:
       - '[0-9]+.x'
   pull_request:
     types: [opened, synchronize, reopened]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -28,6 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         java: [21]
+        # Bump the 3.x entry to the latest release each release, together with qa/build.gradle.
         bwc_version: ["2.19.9", "3.10.1"]
     name: ML Commons Restart-Upgrade BWC Tests from ${{ matrix.bwc_version }}
     runs-on: ubuntu-latest
@@ -61,6 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         java: [21]
+        # Bump the 3.x entry to the latest release each release, together with qa/build.gradle.
         bwc_version: ["2.19.9", "3.10.1"]
     name: ML Commons Rolling-Upgrade BWC Tests from ${{ matrix.bwc_version }}
     runs-on: ubuntu-latest

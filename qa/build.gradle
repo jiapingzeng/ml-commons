@@ -23,6 +23,7 @@ thirdPartyAudit.enabled = false
 loggerUsageCheck.enabled = false
 // Test-only projects are never published.
 tasks.matching { it.name == 'validateNebulaPom' }.configureEach { enabled = false }
+tasks.withType(AbstractPublishToMaven).configureEach { enabled = false }
 
 java {
     targetCompatibility = JavaVersion.VERSION_21
@@ -33,8 +34,12 @@ ext {
     licenseFile = rootProject.file('LICENSE')
     noticeFile = rootProject.file('NOTICE.txt')
     // Released version the old cluster starts on. Override with -Dtests.bwc.version=<x.y.z>.
+    // Bump the default to the latest release each release, together with the workflow matrix.
     ml_bwc_version = System.getProperty("tests.bwc.version", "3.10.1")
     ml_bwc_plugin_version = ml_bwc_version + ".0"
+    // Fixed mock endpoint port, outside the ephemeral range testclusters nodes bind from.
+    // The rolling suite uses this port + 1 so both suites can run at once.
+    ml_bwc_echo_port = Integer.parseInt(System.getProperty("tests.bwc.echo_port", "18080"))
 }
 
 configurations {
@@ -56,6 +61,10 @@ if (project.path == ':qa') {
     apply plugin: 'java-test-fixtures'
     dependencies {
         testFixturesImplementation "org.opensearch.test:framework:${opensearch_version}"
+    }
+    task bwcTestSuite {
+        dependsOn ":qa:restart-upgrade:testAgainstNewCluster"
+        dependsOn ":qa:rolling-upgrade:testRollingUpgrade"
     }
 } else {
     dependencies {
@@ -89,13 +98,14 @@ ext.currentPluginFiles = [
     project(':opensearch-ml-plugin').tasks.named('bundlePlugin').flatMap { it.archiveFile }
 ]
 
-ext.configureUpgradeTask = { Task task, String clusterName, String bwcsuiteCluster ->
+ext.configureUpgradeTask = { Task task, String clusterName, String bwcsuiteCluster, int echoPort ->
     task.with {
         useCluster testClusters."${clusterName}"
         testClassesDirs = sourceSets.test.output.classesDirs
         classpath = sourceSets.test.runtimeClasspath
         systemProperty 'tests.rest.bwcsuite_cluster', bwcsuiteCluster
         systemProperty 'tests.plugin_bwc_version', ml_bwc_version
+        systemProperty 'tests.bwc.echo_port', echoPort
         systemProperty 'tests.security.manager', 'false'
         nonInputProperties.systemProperty('tests.rest.cluster', "${-> testClusters."${clusterName}".allHttpSocketURI.join(",")}")
         nonInputProperties.systemProperty('tests.clustername', "${-> testClusters."${clusterName}".getName()}")
@@ -114,12 +124,5 @@ ext.configureUpgradeCluster = { String clusterName ->
             setting 'path.repo', "${buildDir}/cluster/shared/repo/${clusterName}"
             setting 'http.content_type.required', 'true'
         }
-    }
-}
-
-if (project.path == ':qa') {
-    task bwcTestSuite {
-        dependsOn ":qa:restart-upgrade:testAgainstNewCluster"
-        dependsOn ":qa:rolling-upgrade:testRollingUpgrade"
     }
 }

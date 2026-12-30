@@ -6,7 +6,6 @@
 package org.opensearch.ml.bwc;
 
 import java.io.IOException;
-import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +26,7 @@ public abstract class MLCommonsUpgradeTestCase extends OpenSearchRestTestCase {
     protected static final String BWCSUITE_CLUSTER = "tests.rest.bwcsuite_cluster";
     protected static final String ROLLING_UPGRADE_FIRST_ROUND = "tests.rest.first_round";
     protected static final String BWC_VERSION = "tests.plugin_bwc_version";
+    protected static final String ECHO_PORT = "tests.bwc.echo_port";
 
     protected static final String ML_BASE_URI = "/_plugins/_ml";
 
@@ -168,12 +168,11 @@ public abstract class MLCommonsUpgradeTestCase extends OpenSearchRestTestCase {
         throw new AssertionError("no model named " + name + " found after upgrade");
     }
 
-    /** Reads the mock endpoint port from a connector created in an earlier round. */
-    @SuppressWarnings("unchecked")
-    protected int getEchoConnectorPort(String connectorId) throws IOException {
-        Map<String, Object> connector = performRequest("GET", ML_BASE_URI + "/connectors/" + connectorId, null);
-        Map<String, Object> action = ((List<Map<String, Object>>) connector.get("actions")).get(0);
-        return URI.create((String) action.get("url")).getPort();
+    /** Port of the loopback mock endpoint, fixed by Gradle so every round binds the port stored in the connector. */
+    protected final int getEchoPort() {
+        String port = System.getProperty(ECHO_PORT);
+        assertNotNull(ECHO_PORT + " must be set by the Gradle upgrade task", port);
+        return Integer.parseInt(port);
     }
 
     /** Predicts with retries, since a model may be redeploying right after a node restart. */

@@ -19,8 +19,7 @@ import com.sun.net.httpserver.HttpServer;
 
 /**
  * Loopback HTTP endpoint that returns the request body as {@code {"received": <body>}}, so remote models can predict
- * without provider keys. Start it on port 0 in the old round; later rounds run in a new JVM and rebind the port stored
- * in the connector.
+ * without provider keys. Every round binds the same fixed port, which Gradle passes as {@code tests.bwc.echo_port}.
  */
 @SuppressForbidden(reason = "loopback mock endpoint for connector tests")
 public final class EchoEndpoint implements Closeable {
@@ -49,10 +48,6 @@ public final class EchoEndpoint implements Closeable {
         });
         server.start();
         return new EchoEndpoint(server);
-    }
-
-    public int port() {
-        return server.getAddress().getPort();
     }
 
     @Override

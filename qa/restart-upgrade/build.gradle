@@ -12,14 +12,14 @@ configureUpgradeCluster(baseName)
 
 // Creates resources on a cluster running the old version.
 task testAgainstOldCluster(type: StandaloneRestIntegTestTask) {
-    configureUpgradeTask(delegate, baseName, 'old_cluster')
+    configureUpgradeTask(delegate, baseName, 'old_cluster', ml_bwc_echo_port)
 }
 
 // Upgrades all nodes at once to the current version, then verifies the resources.
 task testAgainstNewCluster(type: StandaloneRestIntegTestTask) {
     dependsOn "testAgainstOldCluster"
     dependsOn ":opensearch-ml-plugin:bundlePlugin"
-    configureUpgradeTask(delegate, baseName, 'upgraded_cluster')
+    configureUpgradeTask(delegate, baseName, 'upgraded_cluster', ml_bwc_echo_port)
     doFirst {
         testClusters."${baseName}".upgradeAllNodesAndPluginsToNextVersion(currentPluginFiles)
     }
